@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>O Livro da Quinta</title>
+<style>
+/* Layout: um livro antigo ao centro do ecrã, uma página de cada vez; setas por baixo. */
+:root {
+  --fundo: #17100a;
+  --fundo-claro: #2b1b0f;
+  --tinta: #3a2714;
+  --tinta-suave: #6b4a2a;
+  --ouro: #d8b25e;
+  --papel: #ecd9ad;
+  --serif: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --u: 3.6px; /* 1% da largura do livro, calculado em JS */
+  --dur: 950ms;
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 500 700;
+  font-display: swap;
+  src: url('fontes/fraunces-latin-opsz-normal.woff2') format('woff2');
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: radial-gradient(120% 90% at 50% 38%, var(--fundo-claro) 0%, var(--fundo) 72%);
+  color: var(--papel);
+  font-family: var(--serif);
+  color-scheme: dark;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--ouro); outline-offset: 3px; }
+
+.palco {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  align-items: center;
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+
+/* ---------- línguas ---------- */
+.lang { display: flex; gap: 6px; padding: 3px; border-radius: 999px; border: 1px solid rgba(216,178,94,.35); background: rgba(0,0,0,.25); }
+.lang button { min-width: 46px; height: 32px; padding: 0 12px; border-radius: 999px; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: var(--ouro); }
+.lang button[aria-pressed="true"] { background: linear-gradient(180deg,#f2d98e,#c79b3c 60%,#9a7121); color: #2e1a08; }
+
+/* ---------- o livro ---------- */
+.livro {
+  position: relative;
+  width: min(96vw, calc((100svh - 150px) * 0.794), 560px);
+  aspect-ratio: 720 / 907;
+  perspective: 1900px;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.livro::before {
+  content: '';
+  position: absolute;
+  left: 5%; right: 1%; bottom: -3.5%;
+  height: 9%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .7), transparent);
+  filter: blur(6px);
+}
+.tabuleiro {
+  position: absolute;
+  inset: 0 -1.4% -1.6% -.4%;
+  border-radius: 1.4%;
+  background: linear-gradient(135deg, #53361d, #2a190c);
+  box-shadow: 0 14px 28px rgba(0, 0, 0, .55);
+  opacity: 0;
+  transition: opacity .5s;
+}
+.livro[data-aberto="1"] .tabuleiro { opacity: 1; }
+.livro.fim .tabuleiro { opacity: 0; }
+
+.folha {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  transition: transform var(--dur) cubic-bezier(.45, .05, .25, 1);
+  will-change: transform;
+}
+.folha.virada { transform: rotateY(-180deg); }
+.folha.fora { visibility: hidden; }
+.livro[data-aberto="0"] .folha:not(.capa) { visibility: hidden; }
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+.virando .face::after { animation: sombra var(--dur) ease-in-out; }
+@keyframes sombra { 0% { opacity: 0; } 50% { opacity: .4; } 100% { opacity: 0; } }
+.verso { transform: rotateY(180deg); }
+
+/* páginas de papel */
+.frente.pagina {
+  background: #e8d3a2 url('img/papel.jpg') center / 100% 100% no-repeat;
+}
+.verso.pagina {
+  background: linear-gradient(rgba(60, 35, 10, .14), rgba(60, 35, 10, .14)), url('img/papel.jpg') center / 100% 100% no-repeat;
+}
+.lombada {
+  position: absolute; inset: 0 auto 0 0; width: 11%;
+  background: linear-gradient(90deg, rgba(35, 18, 5, .55), rgba(35, 18, 5, 0));
+}
+.borda-d {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 2.3%;
+  background: repeating-linear-gradient(90deg, #e6d3a3 0 .9px, #a88852 .9px 1.8px);
+  box-shadow: inset 3px 0 4px rgba(60, 35, 10, .4);
+}
+.borda-b {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 1.7%;
+  background: repeating-linear-gradient(0deg, #e6d3a3 0 .9px, #a88852 .9px 1.8px);
+  box-shadow: inset 0 3px 4px rgba(60, 35, 10, .4);
+}
+
+.conteudo {
+  position: absolute;
+  inset: 7.2% 8.6% 8.2% 12.6%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 2);
+  color: var(--tinta);
+}
+.conteudo.centro { justify-content: center; }
+.titulo {
+  font-weight: 700;
+  font-size: calc(var(--u) * 5.6);
+  line-height: 1.1;
+  text-align: center;
+  color: #4a2a10;
+  text-wrap: balance;
+}
+.orn {
+  height: 1px;
+  margin: calc(var(--u) * 1.4) 12% 0;
+  background: linear-gradient(90deg, transparent, #8b5a2b, transparent);
+}
+.foto {
+  flex: 0 0 auto;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: calc(var(--u) * 1.1) solid #f2e4c0;
+  box-shadow: 0 calc(var(--u) * .6) calc(var(--u) * 1.8) rgba(50, 28, 8, .5);
+  transform: rotate(-.7deg);
+  background: #c9b385;
+  position: relative;
+  margin: 0;
+}
+.foto.a { aspect-ratio: 16 / 9; }
+.foto::before, .foto::after {
+  content: ''; position: absolute; top: calc(var(--u) * -2.6);
+  width: calc(var(--u) * 12); height: calc(var(--u) * 4.6);
+  background: rgba(226, 200, 140, .78);
+  box-shadow: 0 1px 2px rgba(50, 28, 8, .35);
+}
+.foto::before { left: calc(var(--u) * -2.5); transform: rotate(-32deg); }
+.foto::after { right: calc(var(--u) * -2.5); transform: rotate(30deg); }
+.foto img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; filter: sepia(.15) saturate(.95); }
+.eyebrow { text-align: center; font-size: calc(var(--u) * 2.9); letter-spacing: .3em; text-transform: uppercase; font-weight: 600; color: #8b4a1c; margin-bottom: calc(var(--u) * -1.2); }
+.uva { display: block; margin: 0 auto calc(var(--u) * 2); width: calc(var(--u) * 9); height: auto; color: #8b4a1c; }
+.texto {
+  font-size: calc(var(--u) * 4);
+  line-height: 1.42;
+  font-weight: 500;
+  hyphens: none;
+  text-wrap: pretty;
+}
+.texto::first-letter { font-weight: 700; font-size: 1.5em; color: #6a3512; }
+.frase {
+  font-size: calc(var(--u) * 4.7);
+  line-height: 1.5;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.frase::before {
+  content: '\201C';
+  display: block;
+  font-size: calc(var(--u) * 14);
+  line-height: .7;
+  height: calc(var(--u) * 7);
+  color: #8b4a1c;
+  font-weight: 700;
+}
+.assinatura { font-weight: 700; color: #6a3512; font-size: calc(var(--u) * 4.2); text-align: right; }
+.folio {
+  position: absolute; left: 0; right: 0; bottom: 2.6%;
+  text-align: center;
+  font-size: calc(var(--u) * 3.1);
+  color: var(--tinta-suave);
+  font-weight: 500;
+  display: flex; align-items: center; justify-content: center; gap: calc(var(--u) * 2);
+}
+.folio::before, .folio::after { content: ''; width: calc(var(--u) * 12); height: 1px; background: linear-gradient(90deg, transparent, #8b5a2b); }
+.folio::after { transform: scaleX(-1); }
+
+/* índice */
+.indice { display: flex; flex-direction: column; margin-top: calc(var(--u) * 2); }
+.item {
+  display: flex; align-items: flex-end; gap: calc(var(--u) * 1.2);
+  min-height: calc(var(--u) * 6.2);
+  padding: calc(var(--u) * .4) 0;
+  text-align: left;
+  font-size: calc(var(--u) * 3.9);
+  font-weight: 600;
+  color: var(--tinta);
+}
+.item .pontos { flex: 1; border-bottom: 2px dotted #8a6a3a; margin-bottom: .38em; }
+.item .num { font-weight: 700; color: #6a3512; }
+.item:active { color: #8b4a1c; }
+.item .rom { min-width: calc(var(--u) * 6); font-weight: 700; color: #8b4a1c; font-size: .8em; padding-bottom: .1em; }
+.item > span:first-child { display: flex; gap: calc(var(--u) * 1.4); }
+.quem { margin-top: calc(var(--u) * 3); text-align: center; font-size: calc(var(--u) * 2.9); letter-spacing: .26em; text-transform: uppercase; font-weight: 600; color: #8b4a1c; }
+.caras { display: flex; justify-content: space-between; margin-top: calc(var(--u) * 2.2); padding: 0 calc(var(--u) * 1); }
+.cara { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 1); font-size: calc(var(--u) * 3.2); font-weight: 700; color: #4a2a10; }
+.cara img { width: calc(var(--u) * 11); height: calc(var(--u) * 11); border-radius: 50%; border: calc(var(--u) * .9) solid #f2e4c0; box-shadow: 0 2px 5px rgba(50,28,8,.5); object-fit: cover; filter: sepia(.12); }
+
+/* ---------- capa e contracapa ---------- */
+.capa .frente, .contracapa { background: none; }
+.capa-img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.verso.couro .capa-img { transform: scaleX(-1); filter: brightness(.42) sepia(.3); }
+.guarda {
+  position: absolute; inset: 4% 4% 12% 9%;
+  background: linear-gradient(rgba(60, 35, 10, .2), rgba(60, 35, 10, .2)), url('img/papel.jpg') center / 100% 100% no-repeat;
+  box-shadow: inset 0 0 12px rgba(40, 20, 5, .55);
+}
+.ouro {
+  background: linear-gradient(180deg, #f6e3a4 0%, #d6ae55 46%, #8f6a22 100%);
+  -webkit-background-clip: text; background-clip: text;
+  color: transparent; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .7)) drop-shadow(0 0 2px rgba(0, 0, 0, .45));
+}
+.moldura {
+  position: absolute;
+  border: 1.5px solid rgba(214, 178, 94, .55);
+  box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0), inset 0 0 0 5.5px rgba(214, 178, 94, .25);
+}
+.capa-texto, .contra-texto {
+  position: absolute;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center;
+  gap: calc(var(--u) * 2.4);
+}
+.capa-texto { left: 17%; right: 14%; top: 10%; bottom: 24%; }
+.moldura.m-capa { left: 14.5%; right: 11.5%; top: 7%; bottom: 21%; }
+.pequeno { font-size: calc(var(--u) * 3.1); letter-spacing: .3em; font-weight: 600; text-transform: uppercase; }
+.nome { font-size: calc(var(--u) * 13.5); font-weight: 700; line-height: 1; letter-spacing: .01em; }
+.sub { font-size: calc(var(--u) * 5.6); font-weight: 600; line-height: 1.15; }
+.cacho { width: calc(var(--u) * 11); height: auto; filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .7)); }
+.dica { font-size: calc(var(--u) * 3.4); font-weight: 600; letter-spacing: .08em; animation: pulsar 2.4s ease-in-out infinite; }
+@keyframes pulsar { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+.contracapa {
+  position: absolute; inset: 0;
+  opacity: 0; pointer-events: none; z-index: 3;
+  transition: opacity .3s;
+}
+.livro.fim .contracapa { opacity: 1; pointer-events: auto; transition: opacity .6s .55s; }
+.moldura.m-contra { left: 12.5%; right: 13.5%; top: 7%; bottom: 20%; }
+.contra-texto { left: 15.5%; right: 16.5%; top: 10%; bottom: 23%; }
+.contra-titulo { font-size: calc(var(--u) * 8); font-weight: 700; line-height: 1.12; text-wrap: balance; }
+.contra-sub { font-size: calc(var(--u) * 4); font-weight: 600; line-height: 1.35; }
+.botao-tg {
+  display: inline-block;
+  padding: calc(var(--u) * 2.6) calc(var(--u) * 5.2);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f2d98e, #c79b3c 60%, #9a7121);
+  color: #2e1a08;
+  font-size: calc(var(--u) * 4.1);
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .55), 0 6px 14px rgba(0, 0, 0, .45);
+}
+.botao-tg:active { transform: translateY(1px); }
+.recomecar { font-size: calc(var(--u) * 3.4); font-weight: 600; letter-spacing: .06em; padding: calc(var(--u) * 1.6) calc(var(--u) * 3); }
+
+/* ---------- navegação por baixo ---------- */
+.nav { display: flex; align-items: center; gap: 18px; min-height: 52px; }
+.nav button {
+  width: 52px; height: 44px; border-radius: 999px;
+  border: 1.5px solid rgba(216, 178, 94, .6);
+  color: var(--ouro);
+  font-size: 26px; line-height: 1;
+}
+.nav button:disabled { opacity: .3; cursor: default; }
+.nav button:not(:disabled):active { background: rgba(216, 178, 94, .15); }
+#pos { min-width: 104px; text-align: center; font-size: 15px; color: var(--papel); opacity: .85; font-weight: 500; }
+
+@media (prefers-reduced-motion: reduce) {
+  .virando .face::after { animation: none; }
+  .dica { animation: none; }
+}
+</style>
+</head>
+<body>
+<main class="palco">
+  <div class="lang" role="group" aria-label="Língua" data-aria="a_lingua">
+    <button type="button" data-lang="pt" aria-pressed="true">PT</button>
+    <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    <button type="button" data-lang="es" aria-pressed="false">ES</button>
+  </div>
+  <div class="livro" id="livro" data-aberto="0">
+    <div class="tabuleiro"></div>
+
+    <!-- Capa -->
+    <div class="folha capa" data-folha="capa">
+      <div class="face frente">
+        <img class="capa-img" src="img/capa.png" data-alt="a_capa" alt="Capa de couro castanho, gasta pelo tempo" width="720" height="907">
+        <div class="moldura m-capa"></div>
+        <div class="capa-texto">
+          <div class="pequeno ouro" data-t="c_livro">O Livro da Quinta</div>
+          <svg class="cacho" viewBox="0 0 60 70" aria-hidden="true">
+            <defs><linearGradient id="gu" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e3a4"/><stop offset=".5" stop-color="#d6ae55"/><stop offset="1" stop-color="#8f6a22"/></linearGradient></defs>
+            <g fill="url(#gu)">
+              <circle cx="14" cy="20" r="6.2"/><circle cx="27" cy="20" r="6.2"/><circle cx="40" cy="20" r="6.2"/><circle cx="53" cy="20" r="6.2"/>
+              <circle cx="20.5" cy="31" r="6.2"/><circle cx="33.5" cy="31" r="6.2"/><circle cx="46.5" cy="31" r="6.2"/>
+              <circle cx="27" cy="42" r="6.2"/><circle cx="40" cy="42" r="6.2"/>
+              <circle cx="33.5" cy="53" r="6.2"/>
+              <path d="M40 5 C47 0 55 3 58 9 C50 12 43 10 40 5 Z"/>
+            </g>
+            <path d="M30 14 C30 8 34 4 40 3" fill="none" stroke="url(#gu)" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+          <div class="nome ouro">YoshiCat</div>
+          <div class="sub ouro" data-t="c_sub">e a Quinta<br>do Moscatel</div>
+          <div class="dica ouro" data-t="c_dica">Toca para abrir</div>
+        </div>
+      </div>
+      <div class="face verso couro">
+        <img class="capa-img" src="img/capa.png" alt="" width="720" height="907">
+        <div class="guarda"></div>
+      </div>
+    </div>
+
+    <!-- Página 1: a frase da Quinta -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo centro">
+          <svg class="uva" viewBox="0 0 60 70" aria-hidden="true"><g fill="currentColor"><circle cx="14" cy="20" r="6.2"/><circle cx="27" cy="20" r="6.2"/><circle cx="40" cy="20" r="6.2"/><circle cx="53" cy="20" r="6.2"/><circle cx="20.5" cy="31" r="6.2"/><circle cx="33.5" cy="31" r="6.2"/><circle cx="46.5" cy="31" r="6.2"/><circle cx="27" cy="42" r="6.2"/><circle cx="40" cy="42" r="6.2"/><circle cx="33.5" cy="53" r="6.2"/><path d="M40 5 C47 0 55 3 58 9 C50 12 43 10 40 5 Z"/></g></svg>
+          <p class="frase" data-t="p1">Sou o YoshiCat.</p>
+          <p class="assinatura">— YoshiCat</p>
+          <div class="quem" data-t="i_quem">Quem vive na Quinta</div>
+          <div class="caras">
+            <div class="cara"><img src="img/cara_yoshicat.jpg" alt="" width="128" height="128"><span>YoshiCat</span></div>
+            <div class="cara"><img src="img/cara_chizo.jpg" alt="" width="128" height="128"><span>Chizo</span></div>
+            <div class="cara"><img src="img/cara_fygmo.jpg" alt="" width="128" height="128"><span>Fygmo</span></div>
+            <div class="cara"><img src="img/cara_fygmoll.jpg" alt="" width="128" height="128"><span>Fygmo II</span></div>
+          </div>
+        </div>
+        <div class="folio">1</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 2: índice -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <h2 class="titulo" data-t="i_titulo">Índice</h2>
+          <div class="orn"></div>
+          <div class="indice">
+            <button class="item" data-ir="3" type="button"><span><b class="rom">1</b><span data-t="t1">x</span></span><span class="pontos"></span><span class="num">3</span></button>
+            <button class="item" data-ir="4" type="button"><span><b class="rom">2</b><span data-t="t2">x</span></span><span class="pontos"></span><span class="num">4</span></button>
+            <button class="item" data-ir="5" type="button"><span><b class="rom">3</b><span data-t="t3">x</span></span><span class="pontos"></span><span class="num">5</span></button>
+            <button class="item" data-ir="6" type="button"><span><b class="rom">4</b><span data-t="t4">x</span></span><span class="pontos"></span><span class="num">6</span></button>
+            <button class="item" data-ir="7" type="button"><span><b class="rom">5</b><span data-t="t5">x</span></span><span class="pontos"></span><span class="num">7</span></button>
+            <button class="item" data-ir="8" type="button"><span><b class="rom">6</b><span data-t="t6">x</span></span><span class="pontos"></span><span class="num">8</span></button>
+            <button class="item" data-ir="9" type="button"><span><b class="rom">7</b><span data-t="t7">x</span></span><span class="pontos"></span><span class="num">9</span></button>
+            <button class="item" data-ir="10" type="button"><span><b class="rom">8</b><span data-t="t8">x</span></span><span class="pontos"></span><span class="num">10</span></button>
+            <button class="item" data-ir="11" type="button"><span><b class="rom">9</b><span data-t="t9">x</span></span><span class="pontos"></span><span class="num">11</span></button>
+            <button class="item" data-ir="12" type="button"><span><b class="rom">10</b><span data-t="t10">x</span></span><span class="pontos"></span><span class="num">12</span></button>
+            <button class="item" data-ir="13" type="button"><span><b class="rom">11</b><span data-t="t11">x</span></span><span class="pontos"></span><span class="num">13</span></button>
+            <button class="item" data-ir="14" type="button"><span><b class="rom">12</b><span data-t="t12">x</span></span><span class="pontos"></span><span class="num">14</span></button>
+            <button class="item" data-ir="15" type="button"><span><b class="rom">13</b><span data-t="t13">x</span></span><span class="pontos"></span><span class="num">15</span></button>
+            <button class="item" data-ir="16" type="button"><span><b class="rom">14</b><span data-t="t14">x</span></span><span class="pontos"></span><span class="num">16</span></button>
+          </div>
+        </div>
+        <div class="folio">2</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 3 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 1</div>
+          <h2 class="titulo" data-t="t1">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_quinta.jpg" data-alt="a_quinta" alt="" style="object-position:50% 26%"></figure>
+          <p class="texto" data-t="p1">x</p>
+        </div>
+        <div class="folio">3</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 4 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 2</div>
+          <h2 class="titulo" data-t="t2">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_chizo.jpg" data-alt="a_chizo" alt="" style="object-position:50% 55%"></figure>
+          <p class="texto" data-t="p2">x</p>
+        </div>
+        <div class="folio">4</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 5 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 3</div>
+          <h2 class="titulo" data-t="t3">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_03.jpg" data-alt="a3" alt="" style="object-position:50% 22%"></figure>
+          <p class="texto" data-t="p3">x</p>
+        </div>
+        <div class="folio">5</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 6 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 4</div>
+          <h2 class="titulo" data-t="t4">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_04.jpg" data-alt="a4" alt="" style="object-position:50% 40%"></figure>
+          <p class="texto" data-t="p4">x</p>
+        </div>
+        <div class="folio">6</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 7 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 5</div>
+          <h2 class="titulo" data-t="t5">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_05.jpg" data-alt="a5" alt="" style="object-position:50% 62%"></figure>
+          <p class="texto" data-t="p5">x</p>
+        </div>
+        <div class="folio">7</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 8 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 6</div>
+          <h2 class="titulo" data-t="t6">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_06.jpg" data-alt="a6" alt="" style="object-position:50% 55%"></figure>
+          <p class="texto" data-t="p6">x</p>
+        </div>
+        <div class="folio">8</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 9 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 7</div>
+          <h2 class="titulo" data-t="t7">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_07.jpg" data-alt="a7" alt="" style="object-position:50% 70%"></figure>
+          <p class="texto" data-t="p7">x</p>
+        </div>
+        <div class="folio">9</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 10 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 8</div>
+          <h2 class="titulo" data-t="t8">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_08.jpg" data-alt="a8" alt="" style="object-position:50% 45%"></figure>
+          <p class="texto" data-t="p8">x</p>
+        </div>
+        <div class="folio">10</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 11 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 9</div>
+          <h2 class="titulo" data-t="t9">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_09.jpg" data-alt="a9" alt="" style="object-position:50% 40%"></figure>
+          <p class="texto" data-t="p9">x</p>
+        </div>
+        <div class="folio">11</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 12 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 10</div>
+          <h2 class="titulo" data-t="t10">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_10.jpg" data-alt="a10" alt="" style="object-position:50% 62%"></figure>
+          <p class="texto" data-t="p10">x</p>
+        </div>
+        <div class="folio">12</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 13 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 11</div>
+          <h2 class="titulo" data-t="t11">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_11.jpg" data-alt="a11" alt="" style="object-position:50% 40%"></figure>
+          <p class="texto" data-t="p11">x</p>
+        </div>
+        <div class="folio">13</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 14 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 12</div>
+          <h2 class="titulo" data-t="t12">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_12.jpg" data-alt="a12" alt="" style="object-position:50% 38%"></figure>
+          <p class="texto" data-t="p12">x</p>
+        </div>
+        <div class="folio">14</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 15 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 13</div>
+          <h2 class="titulo" data-t="t13">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_13.jpg" data-alt="a13" alt="" style="object-position:50% 50%"></figure>
+          <p class="texto" data-t="p13">x</p>
+        </div>
+        <div class="folio">15</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Página 16 -->
+    <div class="folha">
+      <div class="face frente pagina">
+        <div class="lombada"></div><div class="borda-d"></div><div class="borda-b"></div>
+        <div class="conteudo">
+          <div class="eyebrow"><span data-t="cap">Capítulo</span> 14</div>
+          <h2 class="titulo" data-t="t14">x</h2>
+          <div class="orn"></div>
+          <figure class="foto a"><img src="img/pg_14.jpg" data-alt="a14" alt="" style="object-position:50% 62%"></figure>
+          <p class="texto" data-t="p14">x</p>
+        </div>
+        <div class="folio">16</div>
+      </div>
+      <div class="face verso pagina"></div>
+    </div>
+
+    <!-- Contracapa -->
+    <div class="contracapa" id="contracapa">
+      <img class="capa-img" src="img/contracapa.png" data-alt="a_contra" alt="Contracapa de couro castanho, gasta pelo tempo" width="720" height="898">
+      <div class="moldura m-contra"></div>
+      <div class="contra-texto">
+        <div class="contra-titulo ouro" data-t="f_titulo">E a estrada continua…</div>
+        <div class="contra-sub ouro" data-t="f_sub">Há muito mais terra para descobrir.</div>
+        <a class="botao-tg" href="https://t.me/YoshiCatQuintaBot" target="_blank" rel="noopener noreferrer" data-t="f_tg">Jogar no Telegram</a>
+        <button class="recomecar ouro" id="recomecar" type="button" data-t="f_rec">Voltar ao início</button>
+      </div>
+    </div>
+  </div>
+
+  <nav class="nav" aria-label="Páginas do livro" data-aria="a_nav">
+    <button id="ant" type="button" data-aria="a_ant" aria-label="Página anterior" disabled>‹</button>
+    <span id="pos" aria-live="polite">Capa</span>
+    <button id="seg" type="button" data-aria="a_seg" aria-label="Página seguinte">›</button>
+  </nav>
+</main>
+
+<script>
+(function () {
+  var livro = document.getElementById('livro');
+  var folhas = Array.prototype.slice.call(livro.querySelectorAll('.folha'));
+  var n = folhas.length;           // capa + páginas
+  var DUR = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 40 : 950;
+  var t = 0;                       // folhas já viradas (0 = livro fechado)
+  var ocupado = false;
+  var fecharTimer = null;
+
+  function medir() {
+    livro.style.setProperty('--u', (livro.clientWidth / 100) + 'px');
+  }
+  medir();
+  window.addEventListener('resize', medir);
+  if (window.ResizeObserver) new ResizeObserver(medir).observe(livro);
+
+
+  var D = {
+    pt: {
+      ilust: 'Ilustração',
+      t1: "A Quinta Esquecida", p1: "A Quinta do Moscatel está esquecida há muitos anos. O mato tomou conta dos caminhos e as videiras crescem sozinhas. Sou o YoshiCat. Vim devolver a vida a esta Quinta. Vou começar pela Vinha.",
+      t2: "O Chizo Chega", p2: "Esta noite ouviram-se grunhidos entre as videiras… O Fygmo e o Fygmo II descobriram que a Quinta voltou a ter uvas. Mas de manhã alguém estava à porta: um Rafeiro do Alentejo, de lenço vermelho. Chama-se Chizo, e decidiu ficar.",
+      t3: "A Velha Adega", p3: "As primeiras uvas já enchem os cestos. Na velha adega, a prensa ainda range… mas funciona. Está na hora de fazer o primeiro Moscatel de Setúbal da Quinta.",
+      t4: "A Casa do Moscatel", p4: "Já se fala da Quinta na vila. Do alto da colina, o YoshiCat vê a Arrábida, o Sado e vinhas até perder de vista. Já ninguém lhe chama Quinta Esquecida: agora é a Casa do Moscatel.",
+      t5: "A Estrada e a Festa", p5: "A estrada voltou a ter gente. Os vizinhos chegam com queijo, sal e mel, e levam uvas da Quinta em troca. Na vindima ninguém trabalha sozinho: pisam-se as uvas no lagar e depois põe-se a mesa para todos.",
+      t6: "A Câmara dos Provadores", p6: "A Quinta de Portas Abertas chamou tanta gente que o Dr. Henrique, o provador, já não cabe no pátio. Nasce uma Câmara só para provar os vinhos. Falta o Moscatel Roxo, a casta rara de Setúbal, que só se bebe em dia de festa.",
+      t7: "A Serra e o Mar", p7: "Já ninguém fala só da Quinta: fala-se da terra inteira. Do alto da colina vê-se a Serra da Arrábida, com o mar do outro lado. A serra tem mais de 1400 espécies de plantas, cerca de 40% da flora de Portugal.",
+      t8: "O Rio e os Golfinhos", p8: "O YoshiCat desce até à água. O estuário do Sado é Reserva Natural desde 1980 e recebe flamingos. Aqui vive uma pequena comunidade de golfinhos que fica todo o ano, e os cientistas acompanham-nos há mais de 40 anos.",
+      t9: "Do Castelo ao Mundo", p9: "Do alto do castelo de Palmela vê-se a terra toda. Foi tomado aos mouros no século XII e hoje o antigo convento é uma pousada. Palmela é também terra de exploradores: Hermenegildo Capelo atravessou África, de Angola a Moçambique.",
+      t10: "Queijo, Vinho e Palácios", p10: "Ao pé da Arrábida fica Azeitão. O Queijo de Azeitão é de leite de ovelha, de pasta mole e amanteigada, e tem nome protegido (DOP). Numa casa de vinhos fundada em 1834 ainda descansam moscatéis com mais de cem anos.",
+      t11: "Entre o Castelo e o Mar", p11: "Em Sesimbra, o castelo olha o mar desde que os mouros o ergueram. D. Afonso Henriques tomou-o em 1165. A partir do século XV, as pessoas desceram à baía para pescar e construir barcos: a vila mudou de sítio, mas nunca deixou o mar.",
+      t12: "A Uva que Voltou", p12: "Em Setúbal, do alto do Forte de São Filipe vê-se o Sado e, ao fundo, a península de Tróia. Cá em baixo, os produtores ajudaram a salvar uma uva rara que esteve quase a desaparecer: o Moscatel Roxo. Há coisas que quase se perdem, mas a terra guarda.",
+      t13: "O Sal e o Arroz", p13: "Nas salinas do Sado, o sol, o vento e a água fazem o sal. Nos séculos XVI e XVII, Setúbal era o maior centro de sal do país, e navios do Norte da Europa vinham buscá-lo. Na Comporta, a água desenha os campos de arroz da nossa mesa.",
+      t14: "A Cortiça e o Poeta", p14: "No montado, o sobreiro dá a cortiça de que vivem tantas rolhas: tira-se-lhe a casca de nove em nove anos e ele continua a crescer. Em Setúbal nasceu o poeta Bocage, em 1765. A Quinta fica cá, mas o caminho continua.",
+      titulo: 'O Livro da Quinta', a_lingua: 'Língua', a_nav: 'Páginas do livro', a_ant: 'Página anterior', a_seg: 'Página seguinte',
+      capa: 'Capa', pag: function (a, b) { return 'Página ' + a + ' de ' + b; }, fim: 'Contracapa',
+      a_capa: 'Capa de couro castanho, gasta pelo tempo', a_contra: 'Contracapa de couro castanho, gasta pelo tempo',
+      c_livro: 'O Livro da Quinta', c_sub: 'e a Quinta<br>do Moscatel', c_dica: 'Toca para abrir',
+      p1: 'Sou o YoshiCat, guardião da Quinta do Moscatel. Todos os dias cuido da vinha, protejo-a dos porcos e faço o melhor Moscatel de Setúbal. Com o tempo, a Quinta cresce, ganha fama, e vou descobrindo a sua história, que é a história real do Moscatel e de Portugal.',
+      i_titulo: 'Índice', i_quem: 'Quem vive na Quinta', cap: 'Capítulo',
+      a_quinta: 'O YoshiCat a caminho da Quinta, ao nascer do sol',
+      a_chizo: 'O Chizo, um Rafeiro do Alentejo de lenço vermelho, a cheirar as pegadas à porta da casa',
+      f_titulo: 'E a estrada continua…', f_sub: 'Há muito mais terra para descobrir.', f_tg: 'Jogar no Telegram', f_rec: 'Voltar ao início'
+    },
+    en: {
+      ilust: 'Illustration',
+      t1: "The Forgotten Quinta", p1: "Quinta do Moscatel has been forgotten for many years. Weeds have taken over the paths and the vines grow wild. I’m YoshiCat. I came to bring this Quinta back to life. I’ll start with the Vineyard.",
+      t2: "Chizo Arrives", p2: "Last night, grunts were heard among the vines… Fygmo and Fygmo II found out that the Quinta has grapes again. But in the morning someone was at the door: a Rafeiro do Alentejo in a red bandana. His name is Chizo, and he decided to stay.",
+      t3: "The Old Winery", p3: "The first grapes already fill the baskets. In the old winery, the press still creaks… but it works. It’s time to make the Quinta’s first Setúbal Moscatel.",
+      t4: "The House of Moscatel", p4: "Word of the Quinta is spreading in the village. From the hilltop, YoshiCat sees the Arrábida, the Sado and vineyards as far as the eye can see. No one calls it the Forgotten Quinta now: it’s the House of Moscatel.",
+      t5: "The Road and the Feast", p5: "The road has people on it again. The neighbours arrive with cheese, salt and honey, and take grapes from the Quinta in return. At harvest nobody works alone: the grapes are trodden in the lagar, then the table is set for everyone.",
+      t6: "The Tasting Chamber", p6: "The Open Doors Quinta drew so many people that Dr. Henrique, the taster, no longer fits in the courtyard. A Chamber is born just for tasting the wines. Still missing is Moscatel Roxo, the rare grape of Setúbal, kept for feast days.",
+      t7: "The Sierra and the Sea", p7: "Nobody talks only about the Quinta anymore: people talk about the whole land. From the hilltop you see the Serra da Arrábida, with the sea on the other side. It has over 1,400 plant species, about 40% of Portugal’s flora.",
+      t8: "The River and the Dolphins", p8: "YoshiCat goes down to the water. The Sado estuary has been a Nature Reserve since 1980 and welcomes flamingos. A small community of dolphins lives here all year, and scientists have followed them for over 40 years.",
+      t9: "From the Castle to the World", p9: "From Palmela castle you see the whole land. Taken from the Moors in the 12th century, its old convent is now an inn. Palmela is also a land of explorers: Hermenegildo Capelo crossed Africa, from Angola to Mozambique.",
+      t10: "Cheese, Wine and Palaces", p10: "At the foot of the Arrábida lies Azeitão. Azeitão Cheese is made from sheep’s milk, soft and buttery, with a protected name (PDO). In a wine house founded in 1834, Moscatels over a hundred years old still rest.",
+      t11: "Between the Castle and the Sea", p11: "In Sesimbra, the castle has watched the sea since the Moors built it. Afonso Henriques took it in 1165. From the 15th century, people moved down to the bay to fish and build boats: the town moved, but never left the sea.",
+      t12: "The Grape That Came Back", p12: "In Setúbal, from São Filipe Fort you can see the Sado and, beyond, the Tróia peninsula. Down below, local producers helped save a rare grape that almost disappeared: Moscatel Roxo. Some things are nearly lost, but the land keeps them.",
+      t13: "The Salt and the Rice", p13: "In the Sado salt pans, sun, wind and water make the salt. In the 16th and 17th centuries, Setúbal was the country’s biggest salt centre, and ships from Northern Europe came for it. In Comporta, water shapes the rice fields that feed our table.",
+      t14: "The Cork and the Poet", p14: "In the montado, the cork oak gives the cork that so many stoppers come from: its bark is stripped every nine years and it keeps growing. The poet Bocage was born in Setúbal in 1765. The Quinta stays here, but the road goes on.",
+      titulo: 'The Book of the Quinta', a_lingua: 'Language', a_nav: 'Book pages', a_ant: 'Previous page', a_seg: 'Next page',
+      capa: 'Cover', pag: function (a, b) { return 'Page ' + a + ' of ' + b; }, fim: 'Back cover',
+      a_capa: 'Brown leather cover, worn by time', a_contra: 'Brown leather back cover, worn by time',
+      c_livro: 'The Book of the Quinta', c_sub: 'and the Quinta<br>do Moscatel', c_dica: 'Tap to open',
+      p1: 'I’m YoshiCat, keeper of Quinta do Moscatel. Every day I tend the vineyard, keep the pigs away and make the finest Moscatel in Setúbal. Over time the Quinta grows and gains fame, and I uncover its history: the true story of Moscatel and of Portugal.',
+      i_titulo: 'Contents', i_quem: 'Who lives at the Quinta', cap: 'Chapter',
+      a_quinta: 'YoshiCat on his way to the Quinta at sunrise',
+      a_chizo: 'Chizo, a Rafeiro do Alentejo in a red bandana, sniffing the tracks at the door of the house',
+      f_titulo: 'And the road goes on…', f_sub: 'There is much more land to discover.', f_tg: 'Play on Telegram', f_rec: 'Back to the start'
+    },
+    es: {
+      ilust: 'Ilustración',
+      t1: "La Quinta Olvidada", p1: "La Quinta do Moscatel lleva muchos años olvidada. La maleza ha invadido los caminos y las vides crecen solas. Soy YoshiCat. He venido a devolverle la vida a esta Quinta. Empezaré por la Viña.",
+      t2: "Llega Chizo", p2: "Esta noche se oyeron gruñidos entre las vides… Fygmo y Fygmo II descubrieron que la Quinta vuelve a tener uvas. Pero por la mañana alguien esperaba en la puerta: un Rafeiro do Alentejo con pañuelo rojo. Se llama Chizo y decidió quedarse.",
+      t3: "La Vieja Bodega", p3: "Las primeras uvas ya llenan los cestos. En la vieja bodega, la prensa todavía cruje… pero funciona. Es hora de hacer el primer Moscatel de Setúbal de la Quinta.",
+      t4: "La Casa del Moscatel", p4: "Ya se habla de la Quinta en el pueblo. Desde lo alto de la colina, YoshiCat ve la Arrábida, el Sado y viñedos hasta donde alcanza la vista. Ya nadie la llama Quinta Olvidada: ahora es la Casa del Moscatel.",
+      t5: "El Camino y la Fiesta", p5: "El camino vuelve a tener gente. Los vecinos llegan con queso, sal y miel, y se llevan uvas de la Quinta a cambio. En la vendimia nadie trabaja solo: se pisan las uvas en el lagar y después se pone la mesa para todos.",
+      t6: "La Cámara de Catadores", p6: "La Quinta de Puertas Abiertas atrajo a tanta gente que el Dr. Henrique, el catador, ya no cabe en el patio. Nace una Cámara solo para catar los vinos. Falta el Moscatel Roxo, la uva rara de Setúbal que se bebe en días de fiesta.",
+      t7: "La Sierra y el Mar", p7: "Ya nadie habla solo de la Quinta: se habla de toda la tierra. Desde la colina se ve la Sierra de la Arrábida, con el mar al otro lado. Tiene más de 1400 especies de plantas, cerca del 40% de la flora de Portugal.",
+      t8: "El Río y los Delfines", p8: "YoshiCat baja hasta el agua. El estuario del Sado es Reserva Natural desde 1980 y recibe flamencos. Aquí vive una pequeña comunidad de delfines todo el año, y los científicos la siguen desde hace más de 40 años.",
+      t9: "Del Castillo al Mundo", p9: "Desde el castillo de Palmela se ve toda la tierra. Fue tomado a los moros en el siglo XII y hoy el antiguo convento es una posada. Palmela también es tierra de exploradores: Hermenegildo Capelo atravesó África, de Angola a Mozambique.",
+      t10: "Queso, Vino y Palacios", p10: "A los pies de la Arrábida está Azeitão. El Queso de Azeitão es de leche de oveja, de pasta blanda y mantecosa, y tiene nombre protegido (DOP). En una casa de vinos fundada en 1834 aún reposan moscateles de más de cien años.",
+      t11: "Entre el Castillo y el Mar", p11: "En Sesimbra, el castillo mira al mar desde que lo levantaron los moros. Afonso Henriques lo tomó en 1165. Desde el siglo XV, la gente bajó a la bahía para pescar y construir barcos: la villa cambió de sitio, pero nunca dejó el mar.",
+      t12: "La Uva que Volvió", p12: "En Setúbal, desde el Fuerte de São Filipe se ve el Sado y, al fondo, la península de Tróia. Abajo, los productores ayudaron a salvar una uva rara que casi desapareció: el Moscatel Roxo. Hay cosas que casi se pierden, pero la tierra las guarda.",
+      t13: "La Sal y el Arroz", p13: "En las salinas del Sado, el sol, el viento y el agua hacen la sal. En los siglos XVI y XVII, Setúbal era el mayor centro de sal del país, y barcos del norte de Europa venían a buscarla. En la Comporta, el agua dibuja los arrozales de nuestra mesa.",
+      t14: "El Corcho y el Poeta", p14: "En el montado, el alcornoque da el corcho de tantos tapones: se le quita la corteza cada nueve años y sigue creciendo. En Setúbal nació el poeta Bocage, en 1765. La Quinta se queda aquí, pero el camino continúa.",
+      titulo: 'El Libro de la Quinta', a_lingua: 'Idioma', a_nav: 'Páginas del libro', a_ant: 'Página anterior', a_seg: 'Página siguiente',
+      capa: 'Portada', pag: function (a, b) { return 'Página ' + a + ' de ' + b; }, fim: 'Contraportada',
+      a_capa: 'Portada de cuero marrón, gastada por el tiempo', a_contra: 'Contraportada de cuero marrón, gastada por el tiempo',
+      c_livro: 'El Libro de la Quinta', c_sub: 'y la Quinta<br>do Moscatel', c_dica: 'Toca para abrir',
+      p1: 'Soy YoshiCat, guardián de la Quinta do Moscatel. Cada día cuido la viña, la protejo de los cerdos y hago el mejor Moscatel de Setúbal. Con el tiempo, la Quinta crece, gana fama, y voy descubriendo su historia, que es la historia real del Moscatel y de Portugal.',
+      i_titulo: 'Índice', i_quem: 'Quién vive en la Quinta', cap: 'Capítulo',
+      a_quinta: 'YoshiCat de camino a la Quinta, al amanecer',
+      a_chizo: 'Chizo, un Rafeiro do Alentejo con pañuelo rojo, olfateando las huellas en la puerta de la casa',
+      f_titulo: 'Y el camino continúa…', f_sub: 'Queda mucha más tierra por descubrir.', f_tg: 'Jugar en Telegram', f_rec: 'Volver al inicio'
+    }
+  };
+  var HTMLLANG = { pt: 'pt-PT', en: 'en', es: 'es' };
+  var lang = 'pt';
+  try {
+    var g = localStorage.getItem('livro-lang');
+    if (!g) g = (navigator.language || 'pt').slice(0, 2).toLowerCase();
+    if (D[g]) lang = g;
+  } catch (e) {
+    var nl = (navigator.language || 'pt').slice(0, 2).toLowerCase();
+    if (D[nl]) lang = nl;
+  }
+  function tr(k) { return D[lang][k]; }
+  function aplicarLingua() {
+    var d = D[lang];
+    document.documentElement.lang = HTMLLANG[lang];
+    document.title = d.titulo;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (el) { el.innerHTML = d[el.getAttribute('data-t')]; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-alt]'), function (el) { var k = el.getAttribute('data-alt'); var m = /^a(\d+)$/.exec(k); el.setAttribute('alt', m ? d.ilust + ': ' + d['t' + m[1]] : d[k]); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-aria]'), function (el) { el.setAttribute('aria-label', d[el.getAttribute('data-aria')]); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-lang') === lang ? 'true' : 'false'); });
+    document.getElementById('pos').textContent = etiqueta();
+  }
+
+  function zNaPilha(i) { return n - i + 10; }
+  function zViradas(i) { return i + 1; }
+
+  function etiqueta() {
+    if (t === 0) return tr('capa');
+    if (t >= n) return tr('fim');
+    return tr('pag')(t, n - 1);
+  }
+  function atualizar() {
+    document.getElementById('pos').textContent = etiqueta();
+    document.getElementById('ant').disabled = t === 0;
+    document.getElementById('seg').disabled = t >= n;
+    livro.classList.toggle('fim', t >= n);
+    clearTimeout(fecharTimer);
+    if (t > 0) {
+      livro.dataset.aberto = '1';
+    } else {
+      fecharTimer = setTimeout(function () { if (t === 0) livro.dataset.aberto = '0'; }, DUR * 0.9);
+    }
+  }
+
+  function virar(i) {
+    var f = folhas[i];
+    f.style.zIndex = zNaPilha(i);
+    f.classList.remove('fora');
+    f.classList.add('virando');
+    requestAnimationFrame(function () { f.classList.add('virada'); });
+    setTimeout(function () {
+      f.classList.remove('virando');
+      f.classList.add('fora');
+      f.style.zIndex = zViradas(i);
+    }, DUR);
+  }
+  function desvirar(i) {
+    var f = folhas[i];
+    f.style.zIndex = zNaPilha(i);
+    f.classList.remove('fora');
+    f.classList.add('virando');
+    void f.offsetWidth;
+    f.classList.remove('virada');
+    setTimeout(function () { f.classList.remove('virando'); }, DUR);
+  }
+
+  function seguinte() {
+    if (ocupado || t >= n) return;
+    ocupado = true;
+    if (t === 0) livro.dataset.aberto = '1';
+    virar(t); t++;
+    atualizar();
+    setTimeout(function () { ocupado = false; }, DUR * 0.6);
+  }
+  function anterior() {
+    if (ocupado || t <= 0) return;
+    ocupado = true;
+    t--; desvirar(t);
+    atualizar();
+    setTimeout(function () { ocupado = false; }, DUR * 0.6);
+  }
+  function irPara(alvo) {
+    if (ocupado || alvo === t) return;
+    ocupado = true;
+    var passo = 170;
+    (function andar() {
+      if (t === alvo) { setTimeout(function () { ocupado = false; }, DUR * 0.5); return; }
+      if (t < alvo) { if (t === 0) livro.dataset.aberto = '1'; virar(t); t++; } else { t--; desvirar(t); }
+      atualizar();
+      setTimeout(andar, passo);
+    })();
+  }
+
+  folhas.forEach(function (f, i) { f.style.zIndex = zNaPilha(i); });
+  atualizar();
+  aplicarLingua();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-lang]'), function (b) {
+    b.addEventListener('click', function () {
+      lang = b.getAttribute('data-lang');
+      try { localStorage.setItem('livro-lang', lang); } catch (e) {}
+      aplicarLingua();
+    });
+  });
+
+  document.getElementById('seg').addEventListener('click', seguinte);
+  document.getElementById('ant').addEventListener('click', anterior);
+  document.getElementById('recomecar').addEventListener('click', function () { irPara(0); });
+  Array.prototype.forEach.call(livro.querySelectorAll('[data-ir]'), function (b) {
+    b.addEventListener('click', function () { irPara(parseInt(b.getAttribute('data-ir'), 10)); });
+  });
+
+  // Toque nas margens e deslizar com o dedo
+  var x0 = null, y0 = null;
+  livro.addEventListener('pointerdown', function (e) { x0 = e.clientX; y0 = e.clientY; });
+  livro.addEventListener('pointerup', function (e) {
+    if (x0 === null) return;
+    var dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (e.target.closest && e.target.closest('a, button')) return;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+      if (dx < 0) seguinte(); else anterior();
+      return;
+    }
+    if (Math.abs(dx) < 12 && Math.abs(dy) < 12) {
+      var r = livro.getBoundingClientRect();
+      if (t === 0) seguinte();
+      else if (e.clientX - r.left < r.width * 0.33) anterior();
+      else seguinte();
+    }
+  });
+  livro.addEventListener('pointercancel', function () { x0 = null; });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); seguinte(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); anterior(); }
+  });
+})();
+</script>
+</body>
+</html>
